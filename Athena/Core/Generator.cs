@@ -205,60 +205,76 @@ public class Generator
             : Path.Combine(AppSettings.Default.CatalogSettings.OutputPath, AppSettings.Default.CatalogSettings.ShopName);
 
         int added = 0;
+        int failed = 0;
         IBuilder builder = bIsProfile ? new ProfileBuilder() : new ShopBuilder();
-        if (bIsProfile)
+
+        using (var bar = new ProgressBar(filtered.Count))
         {
-            var profile = (ProfileBuilder)builder;
-            await Parallel.ForEachAsync(filtered, async (item, _) =>
+            if (bIsProfile)
             {
-                try
+                var profile = (ProfileBuilder)builder;
+                await Parallel.ForEachAsync(filtered, async (item, _) =>
                 {
-                    var export = await UEParser.Provider.SafeLoadPackageObjectAsync(item.PathWithoutExtension);
-                    if (export == null || !Assets.IsValidClass(export.ExportType))
-                        return;
-
-                    var variants = AthenaUtils.GetCosmeticVariants(export);
-                    string backendType = Assets.GetBackendTypeByClass(export.ExportType);
-
-                    lock (profile)
+                    try
                     {
-                        profile.AddCosmetic(item.NameWithoutExtension, backendType, variants);
+                        var export = await UEParser.Provider.SafeLoadPackageObjectAsync(item.PathWithoutExtension);
+                        if (export == null || !Assets.IsValidClass(export.ExportType))
+                            return;
+
+                        var variants = AthenaUtils.GetCosmeticVariants(export);
+                        string backendType = Assets.GetBackendTypeByClass(export.ExportType);
+
+                        lock (profile)
+                        {
+                            profile.AddCosmetic(item.NameWithoutExtension, backendType, variants);
+                        }
+
+                        Interlocked.Increment(ref added);
+                        Log.Information("Added \"{name}\" (Type: {exportType}, Variants: {variantsCount})",
+                            item.NameWithoutExtension, export.ExportType, variants.Count);
                     }
-
-                    Interlocked.Increment(ref added);
-                    Log.Information("Added \"{name}\" (Type: {exportType}, Variants: {variantsCount})",
-                        item.NameWithoutExtension, export.ExportType, variants.Count);
-                }
-                catch (Exception e)
-                {
-                    Log.Error("Failed add item {name}: {msg}", item.NameWithoutExtension, e.Message);
-                    return;
-                }
-            });
-        }
-        else
-        {
-            var itemShop = (ShopBuilder)builder;
-            foreach (var entry in filtered)
-            {
-                try
-                {
-                    itemShop.AddCatalogEntry(entry.PathWithoutExtension);
-
-                    added++;
-                    Log.Information("Added shop asset \"{name}\"", entry.NameWithoutExtension);
-                }
-                catch (Exception e)
-                {
-                    // skip those exceptions that occour only on some assets like BPs
-                    if (e is InvalidOperationException || e is ArgumentOutOfRangeException)
+                    catch (Exception e)
                     {
-                        Log.Error("[IGNORE] Failed add shop item {name}", entry.NameWithoutExtension);
+                        Interlocked.Increment(ref failed);
+                        Log.Error("Failed add item {name}: {msg}", item.NameWithoutExtension, e.Message);
+                        return;
+                    }
+                    finally
+                    {
+                        bar.Increment(item.NameWithoutExtension);
+                    }
+                });
+            }
+            else
+            {
+                var itemShop = (ShopBuilder)builder;
+                foreach (var entry in filtered)
+                {
+                    try
+                    {
+                        itemShop.AddCatalogEntry(entry.PathWithoutExtension);
+
+                        added++;
+                        Log.Information("Added shop asset \"{name}\"", entry.NameWithoutExtension);
+                    }
+                    catch (Exception e)
+                    {
+                        Interlocked.Increment(ref failed);
+
+                        // skip those exceptions that occour only on some assets like BPs
+                        if (e is InvalidOperationException || e is ArgumentOutOfRangeException)
+                        {
+                            Log.Error("[IGNORE] Failed add shop item {name}", entry.NameWithoutExtension);
+                            continue;
+                        }
+
+                        Log.Error("Failed add shop item {name}: {msg}", entry.NameWithoutExtension, e.Message);
                         continue;
                     }
-
-                    Log.Error("Failed add shop item {name}: {msg}", entry.NameWithoutExtension, e.Message);
-                    continue;
+                    finally
+                    {
+                        bar.Increment(entry.NameWithoutExtension);
+                    }
                 }
             }
         }
@@ -266,7 +282,7 @@ public class Generator
         // STOP ASKIN ME IF THIS FUCKING ERROR IS A GENERATION ERROR AND THERE IS SOMETHING WRONG OR NOT WORKING 
         Log.Warning("NOTICE: If you see errors like 'Could not read ... correctly', those are not generation errors and can be ignored.");
 
-        Log.Information("Building {model} with {addedCount} {itemType}", model.DisplayName(), added, itemType);
+        Log.Information("Building {model} with {addedCount} ({failedCount} failed) {itemType}", model.DisplayName(), added, failed, itemType);
         string rawJson = builder.Build();
 
         if (!Directory.Exists(Path.GetDirectoryName(savePath)))

@@ -1,4 +1,5 @@
-﻿using Athena.Services;
+﻿using System.Text;
+using Athena.Services;
 
 namespace Athena.Core;
 
@@ -6,6 +7,7 @@ public class AthenaCore
 {
     public static async Task Initialize()
     {
+        Console.OutputEncoding = Encoding.UTF8;
         Console.Title = $"Athena {Globals.Version.DisplayName} - Loading";
 
         Directories.CreateDefaultDirectories();
