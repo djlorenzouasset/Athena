@@ -1,6 +1,9 @@
 ﻿using System.Text;
 using System.Diagnostics;
 
+namespace Athena.Utils;
+
+
 public sealed class ProgressBar : IDisposable
 {
     // escape symbol (hex 1B, ^[)
@@ -80,16 +83,8 @@ public sealed class ProgressBar : IDisposable
                 return;
             _disposed = true;
 
-            // cler previous logs
+            // remove scroll region, show the cursor and leave the alternate screen
             WriteAtomic($"{ESC}[r{ESC}[?25h{ESC}[?1049l");
-
-            string finalLine = BuildLine(_cols);
-            WriteAtomic(
-                $"{ESC}7{ESC}[r{ESC}8" +                   // remove scroll regin witout changing cursor position
-                $"{ESC}7{ESC}[{_rows};1H{ESC}[2K{ESC}8" +  // clear the last line in the terminal
-                $"{ESC}[?25h" +                            // show the cursor again
-                finalLine + "\n"
-            );
         }
     }
 
@@ -110,7 +105,7 @@ public sealed class ProgressBar : IDisposable
             row = _rows - 1;
         }
 
-        // DECSTBM moves the curso to adjust it
+        // DECSTBM moves the cursor to adjust it
         sb.Append($"{ESC}[1;{_rows - 1}r{ESC}[{row};1H{ESC}[?25l");
         WriteAtomic(sb.ToString());
     }
@@ -151,7 +146,7 @@ public sealed class ProgressBar : IDisposable
     {
         var bytes = Console.OutputEncoding.GetBytes(text);
 
-        lock (StdOut)
+        lock (Console.Out)
         {
             Console.Out.Flush();
             StdOut.Write(bytes, 0, bytes.Length);
