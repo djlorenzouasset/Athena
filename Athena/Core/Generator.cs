@@ -282,7 +282,7 @@ public class Generator
         // STOP ASKIN ME IF THIS FUCKING ERROR IS A GENERATION ERROR AND THERE IS SOMETHING WRONG OR NOT WORKING 
         Log.Warning("NOTICE: If you see errors like 'Could not read ... correctly', those are not generation errors and can be ignored.");
 
-        Log.Information("Building {model} with {addedCount} ({failedCount} failed) {itemType}", model.DisplayName(), added, failed, itemType);
+        Log.Information("Building {model} with {addedCount} {itemType} ({failedCount} failed)", model.DisplayName(), added, itemType, failed);
         string rawJson = builder.Build();
 
         if (!Directory.Exists(Path.GetDirectoryName(savePath)))
